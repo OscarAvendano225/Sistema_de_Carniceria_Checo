@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Carnicería Checo | Horarios, Avisos y Disponibilidad</title>
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Bootstrap Icons -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link href="css/styles.css" rel="stylesheet">
+</head>
+<body>
+
+    <!-- Barra de navegación -->
+    <nav class="navbar navbar-expand-lg navbar-dark navbar-checo shadow-sm sticky-top">
+        <div class="container">
+            <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="index.html">
+                <i class="bi bi-shop fs-4"></i>
+                <span id="nombreNegocioNav">Carnicería Checo</span>
+            </a>
+            <div class="d-flex align-items-center gap-2">
+                <button class="btn btn-light btn-sm position-relative" type="button" data-bs-toggle="offcanvas" data-bs-target="#panelListaPedido" aria-controls="panelListaPedido">
+                    <i class="bi bi-basket2-fill text-danger"></i>
+                    <span class="d-none d-sm-inline ms-1 fw-semibold">Mi Lista</span>
+                    <span id="badgeContadorLista" class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-dark">
+                        0
+                    </span>
+                </button>
+                <a href="login.html" class="btn btn-outline-light btn-sm" title="Acceso exclusivo para personal">
+                    <i class="bi bi-person-lock"></i> <span class="d-none d-md-inline">Personal</span>
+                </a>
+            </div>
+        </div>
+    </nav>
+
+    <main class="container my-4">
+        <!-- SECCIÓN 1: HORARIOS Y AVISOS (CU-01 / RF-14) -->
+        <div class="row g-4 mb-4">
+            <!-- Consulta de Horario por Fecha y Semana Habitual -->
+            <div class="col-12 col-lg-7">
+                <div class="card shadow-sm border-0 h-100">
+                    <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <h1 class="h5 mb-0 fw-bold text-danger">
+                            <i class="bi bi-clock-history me-1"></i> Horarios de Atención
+                        </h1>
+                        <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#collapseSemana">
+                            Ver semana habitual
+                        </button>
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-3">
+                            <label for="inputFechaConsulta" class="form-label fw-semibold">
+                                Selecciona la fecha en que planeas visitarnos:
+                            </label>
+                            <input type="date" id="inputFechaConsulta" class="form-control">
+                            <div class="form-text" id="ayudaFechaPrueba"></div>
+                        </div>
+
+                        <!-- Resultado dinámico de la fecha consultada -->
+                        <div id="resultadoHorarioFecha" class="resumen-horario p-3">
+                            <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+                                <div>
+                                    <span id="badgeOrigenHorario" class="badge bg-secondary mb-1">Cargando...</span>
+                                    <h2 id="textoHorarioResultado" class="h4 fw-bold mb-1">--:--</h2>
+                                    <p id="motivoHorarioResultado" class="mb-0 small text-muted"></p>
+                                </div>
+                                <i class="bi bi-calendar-check fs-2 text-danger"></i>
+                            </div>
+                        </div>
+
+                        <!-- Tabla colapsable de la semana habitual -->
+                        <div class="collapse mt-3" id="collapseSemana">
+                            <h3 class="h6 fw-bold text-secondary mb-2">Horario Semanal Habitual</h3>
+                            <div class="table-responsive">
+                                <table class="table table-sm table-bordered mb-0 align-middle">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>Día</th>
+                                            <th>Horario</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="tablaSemanaHabitual"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tablero de Avisos Comerciales -->
+            <div class="col-12 col-lg-5">
+                <div class="card shadow-sm border-0 h-100">
+                    <div class="card-header bg-white py-3">
+                        <h2 class="h5 mb-0 fw-bold text-danger">
+                            <i class="bi bi-megaphone-fill me-1"></i> Tablero de Avisos
+                        </h2>
+                    </div>
+                    <div class="card-body d-flex flex-column gap-3" id="contenedorAvisos">
+                        <!-- Avisos renderizados dinámicamente -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- SECCIÓN 2: CATÁLOGO Y DISPONIBILIDAD EN VIVO (RF-14 / RF-15) -->
+        <section class="card shadow-sm border-0">
+            <div class="card-header bg-white py-3">
+                <div class="row g-2 align-items-center">
+                    <div class="col-12 col-md-4">
+                        <h2 class="h5 mb-0 fw-bold text-danger">
+                            <i class="bi bi-tags-fill me-1"></i> Productos y Disponibilidad
+                        </h2>
+                    </div>
+                    <div class="col-12 col-sm-6 col-md-4">
+                        <label for="filtroCategoria" class="visually-hidden">Filtrar por categoría</label>
+                        <select id="filtroCategoria" class="form-select form-select-sm">
+                            <option value="TODAS">Todas las categorías</option>
+                            <option value="CARNICERIA">Carnicería (Res y Cerdo)</option>
+                            <option value="ABARROTES">Abarrotes y Verduras</option>
+                        </select>
+                    </div>
+                    <div class="col-12 col-sm-6 col-md-4">
+                        <label for="buscadorProducto" class="visually-hidden">Buscar producto</label>
+                        <input type="search" id="buscadorProducto" class="form-control form-control-sm" placeholder="Buscar corte o artículo...">
+                    </div>
+                </div>
+            </div>
+
+            <div class="card-body">
+                <div class="row g-3" id="gridProductos">
+                    <!-- Tarjetas de productos renderizadas por JS -->
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- OFFCANVAS: ARMADO DE LISTA DE CONSULTA / PEDIDO (CU-02 / RF-15) -->
+    <div class="offcanvas offcanvas-end" tabindex="-1" id="panelListaPedido" aria-labelledby="tituloListaPedido">
+        <div class="offcanvas-header bg-danger text-white">
+            <h2 class="offcanvas-title h5 fw-bold" id="tituloListaPedido">
+                <i class="bi bi-whatsapp me-1"></i> Mi Lista de Pedido
+            </h2>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+        </div>
+        <div class="offcanvas-body d-flex flex-column">
+            <p class="small text-muted">
+                Arma tu lista con productos disponibles para calcular un estimado y enviarla directo al WhatsApp del negocio.
+            </p>
+
+            <div id="contenedorItemsLista" class="flex-grow-1 overflow-auto mb-3">
+                <!-- Ítems agregados -->
+            </div>
+
+            <div class="border-top pt-3">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <span class="fw-bold">Total estimado:</span>
+                    <span id="totalEstimadoLista" class="h4 fw-bold text-danger mb-0">$0.00</span>
+                </div>
+
+                <div class="d-grid gap-2">
+                    <button id="btnEnviarWhatsApp" class="btn btn-success fw-semibold" disabled>
+                        <i class="bi bi-whatsapp me-1"></i> Enviar lista por WhatsApp
+                    </button>
+                    <button id="btnCopiarLista" class="btn btn-outline-secondary btn-sm" disabled>
+                        <i class="bi bi-clipboard me-1"></i> Copiar resumen de texto
+                    </button>
+                    <button id="btnVaciarLista" class="btn btn-link btn-sm text-danger text-decoration-none" disabled>
+                        Vaciar lista
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bootstrap JS Bundle -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <!-- Scripts de la aplicación en orden -->
+    <script src="js/mockData.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/publico.js"></script>
+</body>
+</html>
