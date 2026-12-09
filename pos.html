@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Punto de Venta (Mostrador) | Carnicería Checo</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link href="css/styles.css" rel="stylesheet">
+</head>
+<body>
+
+    <!-- Barra superior del mostrador -->
+    <nav class="navbar navbar-expand-lg navbar-dark navbar-checo shadow-sm sticky-top">
+        <div class="container-fluid px-3 px-lg-4">
+            <span class="navbar-brand fw-bold d-flex align-items-center gap-2">
+                <i class="bi bi-calculator-fill"></i>
+                <span>Mostrador POS</span>
+            </span>
+
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <span id="infoUsuarioNav" class="badge bg-light text-dark py-2 px-3">
+                    <i class="bi bi-person-badge me-1"></i> Cargando...
+                </span>
+
+                <a id="btnIrAdminNav" href="admin.html" class="btn btn-warning btn-sm fw-semibold d-none">
+                    <i class="bi bi-gear-fill me-1"></i> Panel Admin
+                </a>
+
+                <a href="index.html" target="_blank" class="btn btn-outline-light btn-sm" title="Ver cómo lo ve el cliente">
+                    <i class="bi bi-eye"></i> <span class="d-none d-md-inline">Portal Cliente</span>
+                </a>
+
+                <button id="btnCerrarSesion" class="btn btn-dark btn-sm">
+                    <i class="bi bi-box-arrow-right"></i> <span class="d-none d-sm-inline">Salir</span>
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <main class="container-fluid px-3 px-lg-4 my-3">
+        <div class="row g-3">
+
+            <!-- COLUMNA IZQUIERDA: CATÁLOGO DE MOSTRADOR Y SUSTITUTOS -->
+            <div class="col-12 col-lg-7">
+                <div class="card shadow-sm border-0">
+                    <div class="card-header bg-white py-3">
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                            <h1 class="h5 mb-0 fw-bold text-danger">
+                                <i class="bi bi-box-seam me-1"></i> Catálogo en Mostrador
+                            </h1>
+                            <button type="button" class="btn btn-outline-danger btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#modalMerma">
+                                <i class="bi bi-exclamation-triangle me-1"></i> Registrar Merma / Ajuste
+                            </button>
+                        </div>
+
+                        <div class="row g-2">
+                            <div class="col-12 col-sm-5">
+                                <label for="posFiltroCategoria" class="visually-hidden">Categoría</label>
+                                <select id="posFiltroCategoria" class="form-select form-select-sm">
+                                    <option value="TODAS">Todas las categorías</option>
+                                    <option value="CARNICERIA">Carnicería</option>
+                                    <option value="ABARROTES">Abarrotes</option>
+                                </select>
+                            </div>
+                            <div class="col-12 col-sm-7">
+                                <label for="posBuscador" class="visually-hidden">Buscar producto</label>
+                                <input type="search" id="posBuscador" class="form-control form-control-sm" placeholder="Buscar por nombre (ej. pulpa, huevo, tomate)...">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card-body">
+                        <!-- Panel dinámico de sugerencia de sustitutos (RF-08 / RN-02) -->
+                        <div id="alertaSustitutos" class="alert alert-warning d-none mb-3" role="alert">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <div>
+                                    <h2 class="h6 fw-bold mb-1">
+                                        <i class="bi bi-arrow-left-right me-1"></i> <span id="tituloSustituto">Producto sin existencias suficientes</span>
+                                    </h2>
+                                    <p class="small mb-2" id="mensajeSustituto"></p>
+                                    <div id="listaBotonesSustitutos" class="d-flex flex-wrap gap-2"></div>
+                                </div>
+                                <button type="button" class="btn-close" aria-label="Cerrar aviso" onclick="cerrarAlertaSustitutos()"></button>
+                            </div>
+                        </div>
+
+                        <!-- Tabla responsiva de productos -->
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle mb-0">
+                                <thead class="table-light small">
+                                    <tr>
+                                        <th>Producto</th>
+                                        <th>Precio</th>
+                                        <th>Stock</th>
+                                        <th style="width: 170px;">Cantidad</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tablaProductosPOS"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- COLUMNA DERECHA: TICKET EN CURSO Y COBRO (RF-07 / RF-09 / RF-10) -->
+            <div class="col-12 col-lg-5">
+                <div class="card shadow-sm border-0">
+                    <div class="card-header bg-dark text-white py-3 d-flex justify-content-between align-items-center">
+                        <h2 class="h5 mb-0 fw-bold">
+                            <i class="bi bi-receipt me-1"></i> Venta Actual
+                        </h2>
+                        <button id="btnLimpiarVenta" class="btn btn-outline-light btn-sm" disabled>
+                            Cancelar venta
+                        </button>
+                    </div>
+
+                    <div class="card-body">
+                        <!-- Lista de productos agregados a la venta -->
+                        <div id="contenedorDetalleVenta" class="border rounded p-2 mb-3 bg-light" style="min-height: 170px; max-height: 280px; overflow-y: auto;">
+                            <div class="text-center text-muted py-5 small">
+                                Selecciona productos del catálogo para iniciar una venta.
+                            </div>
+                        </div>
+
+                        <!-- Total de la venta -->
+                        <div class="d-flex justify-content-between align-items-center bg-danger-subtle p-3 rounded mb-3">
+                            <span class="fw-bold text-dark">TOTAL A COBRAR:</span>
+                            <span id="posTotalVenta" class="h3 fw-bold text-danger mb-0">$0.00</span>
+                        </div>
+
+                        <!-- Tipo de venta y Método de pago -->
+                        <div class="row g-2 mb-3">
+                            <div class="col-12 col-sm-6">
+                                <label for="selectTipoVenta" class="form-label small fw-semibold mb-1">Tipo de venta</label>
+                                <select id="selectTipoVenta" class="form-select form-select-sm">
+                                    <option value="MOSTRADOR">En Mostrador</option>
+                                    <option value="DOMICILIO">Encargo / Domicilio</option>
+                                </select>
+                            </div>
+                            <div class="col-12 col-sm-6">
+                                <label for="selectMetodoPago" class="form-label small fw-semibold mb-1">Método de pago</label>
+                                <select id="selectMetodoPago" class="form-select form-select-sm">
+                                    <option value="EFECTIVO">Efectivo</option>
+                                    <option value="TRANSFERENCIA">Transferencia</option>
+                                    <option value="TARJETA">Tarjeta</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Datos opcionales de cliente (RF-09) -->
+                        <div id="seccionDatosCliente" class="border rounded p-2 mb-3 bg-white d-none">
+                            <div class="small fw-bold text-danger mb-2">
+                                <i class="bi bi-truck me-1"></i> Datos del Cliente / Entrega (RF-09)
+                            </div>
+                            <div class="row g-2">
+                                <div class="col-12 col-sm-6">
+                                    <label for="inputClienteTel" class="form-label small mb-0">Teléfono</label>
+                                    <input type="tel" id="inputClienteTel" class="form-control form-control-sm" placeholder="229...">
+                                </div>
+                                <div class="col-12 col-sm-6">
+                                    <label for="inputClienteNombre" class="form-label small mb-0">Nombre</label>
+                                    <input type="text" id="inputClienteNombre" class="form-control form-control-sm" placeholder="Nombre del cliente">
+                                </div>
+                                <div class="col-12">
+                                    <label for="inputClienteDireccion" class="form-label small mb-0">Dirección de entrega</label>
+                                    <input type="text" id="inputClienteDireccion" class="form-control form-control-sm" placeholder="Calle, número y colonia">
+                                </div>
+                            </div>
+                        </div>
+
+                        <button id="btnConfirmarVenta" class="btn btn-success w-100 fw-bold py-2" disabled>
+                            <i class="bi bi-check-circle-fill me-1"></i> Confirmar Venta y Emitir Ticket
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- MODAL 1: TICKET DIGITAL IMPRIMIBLE (RF-10) -->
+    <div class="modal fade" id="modalTicket" tabindex="-1" aria-labelledby="tituloModalTicket" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header bg-success text-white">
+                    <h2 class="modal-title h5 fw-bold" id="tituloModalTicket">
+                        <i class="bi bi-check-circle me-1"></i> Venta Registrada con Éxito
+                    </h2>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="ticketImprimible" class="ticket-recibo">
+                        <!-- Contenido del recibo inyectado por JS -->
+                    </div>
+                </div>
+                <div class="modal-footer justify-content-between">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cerrar</button>
+                    <button type="button" class="btn btn-checo fw-semibold" onclick="window.print()">
+                        <i class="bi bi-printer-fill me-1"></i> Imprimir / Guardar PDF
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 2: REGISTRO DE MERMAS Y AJUSTES (RF-04) -->
+    <div class="modal fade" id="modalMerma" tabindex="-1" aria-labelledby="tituloModalMerma" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header bg-danger text-white">
+                    <h2 class="modal-title h5 fw-bold" id="tituloModalMerma">
+                        <i class="bi bi-exclamation-triangle-fill me-1"></i> Registrar Merma o Ajuste
+                    </h2>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <form id="formMerma">
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label for="selectProductoMerma" class="form-label fw-semibold">Producto afectado</label>
+                            <select id="selectProductoMerma" class="form-select" required></select>
+                        </div>
+                        <div class="mb-3">
+                            <label for="inputCantidadMerma" class="form-label fw-semibold">Cantidad a descontar (kg o piezas)</label>
+                            <input type="number" id="inputCantidadMerma" class="form-control" step="0.001" min="0.001" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="inputMotivoMerma" class="form-label fw-semibold">Motivo</label>
+                            <select id="inputMotivoMerma" class="form-select" required>
+                                <option value="Caducidad / Producto vencido">Caducidad / Producto vencido</option>
+                                <option value="Daño o empaque roto">Daño o empaque roto</option>
+                                <option value="Merma por corte / limpieza de carne">Merma por corte / limpieza de carne</option>
+                                <option value="Ajuste de inventario físico">Ajuste de inventario físico</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-danger fw-semibold">Descontar Inventario</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="js/mockData.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/pos.js"></script>
+</body>
+</html>
