@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Panel de Administración | Carnicería Checo</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link href="css/styles.css" rel="stylesheet">
+</head>
+<body>
+
+    <!-- Barra superior -->
+    <nav class="navbar navbar-expand-lg navbar-dark navbar-checo shadow-sm sticky-top">
+        <div class="container-fluid px-3 px-lg-4">
+            <span class="navbar-brand fw-bold d-flex align-items-center gap-2">
+                <i class="bi bi-speedometer2"></i>
+                <span>Administración · Checo</span>
+            </span>
+
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <span id="infoAdminNav" class="badge bg-light text-dark py-2 px-3">
+                    <i class="bi bi-person-check-fill me-1"></i> Cargando...
+                </span>
+
+                <a href="pos.html" class="btn btn-warning btn-sm fw-semibold">
+                    <i class="bi bi-calculator me-1"></i> Mostrador POS
+                </a>
+
+                <a href="index.html" target="_blank" class="btn btn-outline-light btn-sm">
+                    <i class="bi bi-eye"></i> <span class="d-none d-md-inline">Portal Público</span>
+                </a>
+
+                <button id="btnCerrarSesionAdmin" class="btn btn-dark btn-sm">
+                    <i class="bi bi-box-arrow-right"></i> <span class="d-none d-sm-inline">Salir</span>
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <main class="container-fluid px-3 px-lg-4 my-3">
+        <!-- INDICADORES RÁPIDOS -->
+        <div class="row g-3 mb-3">
+            <div class="col-6 col-md-3">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body py-2 px-3">
+                        <div class="small text-muted">Productos Activos</div>
+                        <div id="kpiTotalProductos" class="h4 fw-bold mb-0 text-dark">0</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="card border-0 shadow-sm h-100 border-start border-4 border-danger">
+                    <div class="card-body py-2 px-3">
+                        <div class="small text-muted">Alertas Stock Mínimo (RF-03)</div>
+                        <div id="kpiAlertasStock" class="h4 fw-bold mb-0 text-danger">0</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body py-2 px-3">
+                        <div class="small text-muted">Ventas Totales</div>
+                        <div id="kpiVentasTotal" class="h4 fw-bold mb-0 text-success">$0.00</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body py-2 px-3">
+                        <div class="small text-muted">Avisos Publicados</div>
+                        <div id="kpiAvisosActivos" class="h4 fw-bold mb-0 text-primary">0</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- PESTAÑAS DE NAVEGACIÓN -->
+        <ul class="nav nav-pills flex-nowrap overflow-auto pb-2 mb-3 gap-2" id="adminTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active text-nowrap fw-semibold" id="tab-catalogo" data-bs-toggle="pill" data-bs-target="#pane-catalogo" type="button" role="tab">
+                    <i class="bi bi-box-seam me-1"></i> Catálogo y Sustitutos
+                    <span id="badgeAlertasTab" class="badge bg-danger ms-1 d-none">0</span>
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link text-nowrap fw-semibold" id="tab-abastecimiento" data-bs-toggle="pill" data-bs-target="#pane-abastecimiento" type="button" role="tab">
+                    <i class="bi bi-truck me-1"></i> Proveedores y Entradas
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link text-nowrap fw-semibold" id="tab-ventas" data-bs-toggle="pill" data-bs-target="#pane-ventas" type="button" role="tab">
+                    <i class="bi bi-receipt-cutoff me-1"></i> Historial de Ventas
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link text-nowrap fw-semibold" id="tab-horarios" data-bs-toggle="pill" data-bs-target="#pane-horarios" type="button" role="tab">
+                    <i class="bi bi-calendar-week me-1"></i> Horarios y Avisos
+                </button>
+            </li>
+        </ul>
+
+        <!-- CONTENIDO DE PESTAÑAS -->
+        <div class="tab-content">
+
+            <!-- ========================================================= -->
+            <!-- PESTAÑA 1: CATÁLOGO, ALERTAS Y SUSTITUTOS (CU-04)        -->
+            <!-- ========================================================= -->
+            <div class="tab-pane fade show active" id="pane-catalogo" role="tabpanel">
+                <div class="row g-3">
+                    <!-- Tabla de Productos -->
+                    <div class="col-12 col-xl-8">
+                        <div class="card border-0 shadow-sm">
+                            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                <h1 class="h5 mb-0 fw-bold text-danger">Catálogo de Productos (RF-01 / RF-03)</h1>
+                                <div class="d-flex gap-2">
+                                    <label for="buscadorAdminProducto" class="visually-hidden">Buscar producto</label>
+                                    <input type="search" id="buscadorAdminProducto" class="form-control form-control-sm" placeholder="Filtrar producto...">
+                                    <button type="button" id="btnNuevoProducto" class="btn btn-checo btn-sm text-nowrap">
+                                        <i class="bi bi-plus-circle me-1"></i> Nuevo Producto
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="card-body">
+                                <div class="table-responsive">
+                                    <table class="table table-hover align-middle mb-0 small">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th>Producto</th>
+                                                <th>Categoría</th>
+                                                <th>Precio</th>
+                                                <th>Existencia / Mínimo</th>
+                                                <th>Estado</th>
+                                                <th>Acciones</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="tablaAdminProductos"></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Configuración de Sustitutos (RF-02) -->
+                    <div class="col-12 col-xl-4">
+                        <div class="card border-0 shadow-sm">
+                            <div class="card-header bg-white py-3">
+                                <h2 class="h6 mb-0 fw-bold text-danger">
+                                    <i class="bi bi-arrow-left-right me-1"></i> Productos Sustitutos (RF-02)
+                                </h2>
+                            </div>
+                            <div class="card-body">
+                                <p class="small text-muted">
+                                    Asocia qué corte o artículo alternativo se sugerirá en mostrador cuando se agote el producto principal.
+                                </p>
+                                <form id="formSustituto" class="mb-3">
+                                    <div class="mb-2">
+                                        <label for="selectProdPrincipal" class="form-label small fw-semibold mb-1">Si se agota este producto:</label>
+                                        <select id="selectProdPrincipal" class="form-select form-select-sm" required></select>
+                                    </div>
+                                    <div class="mb-2">
+                                        <label for="selectProdSustituto" class="form-label small fw-semibold mb-1">Sugerir como alternativa:</label>
+                                        <select id="selectProdSustituto" class="form-select form-select-sm" required></select>
+                                    </div>
+                                    <button type="submit" class="btn btn-dark btn-sm w-100">
+                                        <i class="bi bi-link-45deg me-1"></i> Vincular Sustituto
+                                    </button>
+                                </form>
+
+                                <div class="table-responsive">
+                                    <table class="table table-sm table-bordered mb-0 small">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th>Principal</th>
+                                                <th>Sustituto</th>
+                                                <th style="width: 45px;"></th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="tablaSustitutos"></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ========================================================= -->
+            <!-- PESTAÑA 2: PROVEEDORES Y ENTRADAS (CU-05)                 -->
+            <!-- ========================================================= -->
+            <div class="tab-pane fade" id="pane-abastecimiento" role="tabpanel">
+                <div class="row g-3">
+                    <!-- Directorio de Proveedores (RF-05) -->
+                    <div class="col-12 col-lg-5">
+                        <div class="card border-0 shadow-sm">
+                            <div class="card-header bg-white py-3">
+                                <h2 class="h5 mb-0 fw-bold text-danger">Directorio de Proveedores (RF-05)</h2>
+                            </div>
+                            <div class="card-body">
+                                <form id="formProveedor" class="border rounded p-3 bg-light mb-3">
+                                    <input type="hidden" id="provId">
+                                    <div class="mb-2">
+                                        <label for="provNombre" class="form-label small fw-semibold mb-0">Nombre comercial *</label>
+                                        <input type="text" id="provNombre" class="form-control form-control-sm" required>
+                                    </div>
+                                    <div class="row g-2 mb-2">
+                                        <div class="col-6">
+                                            <label for="provContacto" class="form-label small fw-semibold mb-0">Contacto</label>
+                                            <input type="text" id="provContacto" class="form-control form-control-sm">
+                                        </div>
+                                        <div class="col-6">
+                                            <label for="provTelefono" class="form-label small fw-semibold mb-0">Teléfono</label>
+                                            <input type="tel" id="provTelefono" class="form-control form-control-sm">
+                                        </div>
+                                    </div>
+                                    <div class="mb-2">
+                                        <label for="provNotas" class="form-label small fw-semibold mb-0">Productos que surte / Notas</label>
+                                        <input type="text" id="provNotas" class="form-control form-control-sm">
+                                    </div>
+                                    <div class="d-flex gap-2">
+                                        <button type="submit" class="btn btn-checo btn-sm flex-grow-1">Guardar Proveedor</button>
+                                        <button type="button" id="btnCancelarEdicionProv" class="btn btn-outline-secondary btn-sm d-none">Cancelar</button>
+                                    </div>
+                                </form>
+
+                                <div class="table-responsive">
+                                    <table class="table table-sm table-hover align-middle small mb-0">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th>Proveedor</th>
+                                                <th>Teléfono</th>
+                                                <th></th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="tablaProveedores"></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Notas de Entrada de Mercancía (RF-06) -->
+                    <div class="col-12 col-lg-7">
+                        <div class="card border-0 shadow-sm mb-3">
+                            <div class="card-header bg-white py-3">
+                                <h2 class="h5 mb-0 fw-bold text-danger">Registrar Nota de Entrada (RF-06)</h2>
+                            </div>
+                            <div class="card-body">
+                                <div class="row g-2 mb-3">
+                                    <div class="col-12 col-sm-6">
+                                        <label for="selectEntradaProveedor" class="form-label small fw-semibold mb-1">Proveedor *</label>
+                                        <select id="selectEntradaProveedor" class="form-select form-select-sm"></select>
+                                    </div>
+                                    <div class="col-12 col-sm-6">
+                                        <label for="inputEntradaObs" class="form-label small fw-semibold mb-1">Observaciones / Folio factura</label>
+                                        <input type="text" id="inputEntradaObs" class="form-control form-control-sm" placeholder="Ej. Entrega matutina">
+                                    </div>
+                                </div>
+
+                                <div class="row g-2 align-items-end border rounded p-2 bg-light mb-3">
+                                    <div class="col-12 col-md-5">
+                                        <label for="selectEntradaProducto" class="form-label small fw-semibold mb-1">Producto</label>
+                                        <select id="selectEntradaProducto" class="form-select form-select-sm"></select>
+                                    </div>
+                                    <div class="col-6 col-md-3">
+                                        <label for="inputEntradaCantidad" class="form-label small fw-semibold mb-1">Cantidad (+)</label>
+                                        <input type="number" id="inputEntradaCantidad" class="form-control form-control-sm" step="0.001" min="0.001" placeholder="Ej. 15">
+                                    </div>
+                                    <div class="col-6 col-md-2">
+                                        <label for="inputEntradaCosto" class="form-label small fw-semibold mb-1">Costo Unit.</label>
+                                        <input type="number" id="inputEntradaCosto" class="form-control form-control-sm" step="0.01" min="0" value="0">
+                                    </div>
+                                    <div class="col-12 col-md-2">
+                                        <button type="button" id="btnAgregarLineaEntrada" class="btn btn-dark btn-sm w-100">
+                                            + Línea
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div id="contenedorLineasEntrada" class="mb-3 small text-muted">
+                                    Agrega los productos recibidos para sumarlos al inventario.
+                                </div>
+
+                                <button type="button" id="btnGuardarEntrada" class="btn btn-success btn-sm fw-semibold" disabled>
+                                    <i class="bi bi-box-arrow-in-down me-1"></i> Confirmar Entrada y Sumar Stock
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Historial reciente de entradas -->
+                        <div class="card border-0 shadow-sm">
+                            <div class="card-header bg-white py-2">
+                                <h3 class="h6 mb-0 fw-bold text-secondary">Últimas Entradas Registradas</h3>
+                            </div>
+                            <div class="card-body">
+                                <div class="table-responsive">
+                                    <table class="table table-sm small mb-0">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th>Fecha</th>
+                                                <th>Proveedor</th>
+                                                <th>Detalle</th>
+                                                <th>Costo Total</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="tablaHistorialEntradas"></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ========================================================= -->
+            <!-- PESTAÑA 3: HISTORIAL DE VENTAS Y MERMAS (CU-07 / RF-11)   -->
+            <!-- ========================================================= -->
+            <div class="tab-pane fade" id="pane-ventas" role="tabpanel">
+                <div class="card border-0 shadow-sm mb-3">
+                    <div class="card-header bg-white py-3">
+                        <div class="row g-2 align-items-end">
+                            <div class="col-12 col-lg-4">
+                                <h2 class="h5 mb-0 fw-bold text-danger">Historial de Ventas (RF-11)</h2>
+                            </div>
+                            <div class="col-6 col-sm-4 col-lg-2">
+                                <label for="filtroVentaInicio" class="form-label small mb-0">Desde</label>
+                                <input type="date" id="filtroVentaInicio" class="form-control form-control-sm">
+                            </div>
+                            <div class="col-6 col-sm-4 col-lg-2">
+                                <label for="filtroVentaFin" class="form-label small mb-0">Hasta</label>
+                                <input type="date" id="filtroVentaFin" class="form-control form-control-sm">
+                            </div>
+                            <div class="col-12 col-sm-4 col-lg-2 d-flex gap-1">
+                                <button type="button" id="btnFiltrarVentas" class="btn btn-checo btn-sm flex-grow-1">Filtrar</button>
+                                <button type="button" id="btnLimpiarFiltroVentas" class="btn btn-outline-secondary btn-sm">Todas</button>
+                            </div>
+                            <div class="col-12 col-lg-2 text-lg-end">
+                                <span class="small text-muted d-block">Acumulado:</span>
+                                <span id="ventasAcumuladoPeriodo" class="fw-bold text-success fs-5">$0.00</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle small mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Folio</th>
+                                        <th>Fecha y Hora</th>
+                                        <th>Atendió</th>
+                                        <th>Modalidad</th>
+                                        <th>Pago</th>
+                                        <th>Total</th>
+                                        <th>Ticket</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tablaHistorialVentas"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Bitácora de mermas -->
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-white py-2">
+                        <h3 class="h6 mb-0 fw-bold text-secondary">Bitácora de Mermas y Ajustes (RF-04)</h3>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-sm small mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Fecha</th>
+                                        <th>Producto</th>
+                                        <th>Cantidad Descontada</th>
+                                        <th>Motivo</th>
+                                        <th>Registró</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tablaHistorialMermas"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ========================================================= -->
+            <!-- PESTAÑA 4: HORARIOS Y AVISOS (CU-08 / RF-12 / RF-13)      -->
+            <!-- ========================================================= -->
+            <div class="tab-pane fade" id="pane-horarios" role="tabpanel">
+                <div class="row g-3">
+                    <!-- Horario Semanal Habitual -->
+                    <div class="col-12 col-lg-5">
+                        <div class="card border-0 shadow-sm h-100">
+                            <div class="card-header bg-white py-3">
+                                <h2 class="h5 mb-0 fw-bold text-danger">Horario Semanal Habitual (RF-12)</h2>
+                            </div>
+                            <div class="card-body">
+                                <form id="formSemanaHabitual">
+                                    <div class="table-responsive mb-3">
+                                        <table class="table table-sm align-middle small mb-0">
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Día</th>
+                                                    <th>Cerrado</th>
+                                                    <th>Apertura</th>
+                                                    <th>Cierre</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody id="tbodyAdminSemana"></tbody>
+                                        </table>
+                                    </div>
+                                    <button type="submit" class="btn btn-checo btn-sm w-100 fw-semibold">
+                                        Guardar Horario Semanal
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Excepciones por Fecha Específica -->
+                    <div class="col-12 col-lg-7">
+                        <div class="card border-0 shadow-sm mb-3">
+                            <div class="card-header bg-white py-3">
+                                <h2 class="h5 mb-0 fw-bold text-danger">Excepciones y Cierres por Fecha (RF-12 / RN-04)</h2>
+                            </div>
+                            <div class="card-body">
+                                <form id="formExcepcion" class="row g-2 align-items-end border rounded p-3 bg-light mb-3">
+                                    <div class="col-12 col-sm-4">
+                                        <label for="excFecha" class="form-label small fw-semibold mb-1">Fecha específica *</label>
+                                        <input type="date" id="excFecha" class="form-control form-control-sm" required>
+                                    </div>
+                                    <div class="col-12 col-sm-8">
+                                        <div class="form-check mt-3">
+                                            <input class="form-check-input" type="checkbox" id="excCerrado">
+                                            <label class="form-check-label small fw-semibold text-danger" for="excCerrado">
+                                                Cerrado todo el día en esta fecha
+                                            </label>
+                                        </div>
+                                    </div>
+                                    <div class="col-6 col-sm-3">
+                                        <label for="excApertura" class="form-label small fw-semibold mb-1">Apertura</label>
+                                        <input type="time" id="excApertura" class="form-control form-control-sm" value="10:00">
+                                    </div>
+                                    <div class="col-6 col-sm-3">
+                                        <label for="excCierre" class="form-label small fw-semibold mb-1">Cierre</label>
+                                        <input type="time" id="excCierre" class="form-control form-control-sm" value="18:00">
+                                    </div>
+                                    <div class="col-12 col-sm-6">
+                                        <label for="excMotivo" class="form-label small fw-semibold mb-1">Motivo / Aviso al cliente</label>
+                                        <input type="text" id="excMotivo" class="form-control form-control-sm" placeholder="Ej. Día festivo / Mantenimiento">
+                                    </div>
+                                    <div class="col-12">
+                                        <button type="submit" class="btn btn-dark btn-sm fw-semibold">
+                                            Registrar / Actualizar Excepción
+                                        </button>
+                                    </div>
+                                </form>
+
+                                <div class="table-responsive">
+                                    <table class="table table-sm table-hover align-middle small mb-0">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th>Fecha</th>
+                                                <th>Horario / Estado</th>
+                                                <th>Motivo</th>
+                                                <th></th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="tablaExcepciones"></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Gestión de Avisos Comerciales (RF-13) -->
+                        <div class="card border-0 shadow-sm">
+                            <div class="card-header bg-white py-3">
+                                <h2 class="h5 mb-0 fw-bold text-danger">Avisos Comerciales Públicos (RF-13)</h2>
+                            </div>
+                            <div class="card-body">
+                                <form id="formAviso" class="mb-3">
+                                    <div class="row g-2">
+                                        <div class="col-12 col-sm-5">
+                                            <label for="avisoTitulo" class="visually-hidden">Título del aviso</label>
+                                            <input type="text" id="avisoTitulo" class="form-control form-control-sm" placeholder="Título (ej. ¡Llegó costilla fresca!)" required>
+                                        </div>
+                                        <div class="col-12 col-sm-5">
+                                            <label for="avisoContenido" class="visually-hidden">Contenido del aviso</label>
+                                            <input type="text" id="avisoContenido" class="form-control form-control-sm" placeholder="Descripción breve para los clientes..." required>
+                                        </div>
+                                        <div class="col-12 col-sm-2">
+                                            <button type="submit" class="btn btn-checo btn-sm w-100">Publicar</button>
+                                        </div>
+                                    </div>
+                                </form>
+                                <div id="contenedorAdminAvisos" class="d-flex flex-column gap-2"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- MODAL: CREAR / EDITAR PRODUCTO (RF-01) -->
+    <div class="modal fade" id="modalProducto" tabindex="-1" aria-labelledby="tituloModalProducto" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header bg-danger text-white">
+                    <h2 class="modal-title h5 fw-bold" id="tituloModalProducto">Producto</h2>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <form id="formProducto">
+                    <div class="modal-body">
+                        <input type="hidden" id="prodId">
+                        <div class="mb-2">
+                            <label for="prodNombre" class="form-label small fw-semibold mb-1">Nombre del producto *</label>
+                            <input type="text" id="prodNombre" class="form-control" required>
+                        </div>
+                        <div class="row g-2 mb-2">
+                            <div class="col-6">
+                                <label for="prodCategoria" class="form-label small fw-semibold mb-1">Categoría</label>
+                                <select id="prodCategoria" class="form-select">
+                                    <option value="CARNICERIA">CARNICERIA</option>
+                                    <option value="ABARROTES">ABARROTES</option>
+                                </select>
+                            </div>
+                            <div class="col-6">
+                                <label for="prodUnidad" class="form-label small fw-semibold mb-1">Unidad de medida</label>
+                                <select id="prodUnidad" class="form-select">
+                                    <option value="KG">Kilogramo (KG)</option>
+                                    <option value="PIEZA">Pieza / Paquete (PIEZA)</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="row g-2 mb-2">
+                            <div class="col-4">
+                                <label for="prodPrecio" class="form-label small fw-semibold mb-1">Precio ($)</label>
+                                <input type="number" id="prodPrecio" class="form-control" step="0.01" min="0" required>
+                            </div>
+                            <div class="col-4">
+                                <label for="prodStock" class="form-label small fw-semibold mb-1">Stock actual</label>
+                                <input type="number" id="prodStock" class="form-control" step="0.001" min="0" required>
+                            </div>
+                            <div class="col-4">
+                                <label for="prodStockMin" class="form-label small fw-semibold mb-1">Stock mínimo</label>
+                                <input type="number" id="prodStockMin" class="form-control" step="0.001" min="0" required>
+                            </div>
+                        </div>
+                        <div class="form-check mt-2">
+                            <input class="form-check-input" type="checkbox" id="prodActivo" checked>
+                            <label class="form-check-label small" for="prodActivo">Producto activo en catálogo</label>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="submit" class="btn btn-checo fw-semibold">Guardar Producto</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: VISUALIZAR / REIMPRIMIR TICKET DEL HISTORIAL (RF-11) -->
+    <div class="modal fade" id="modalTicketAdmin" tabindex="-1" aria-labelledby="tituloModalTicketAdmin" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header bg-dark text-white">
+                    <h2 class="modal-title h5 fw-bold" id="tituloModalTicketAdmin">Detalle de Ticket Emitido</h2>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="ticketImprimible" class="ticket-recibo"></div>
+                </div>
+                <div class="modal-footer justify-content-between">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cerrar</button>
+                    <button type="button" class="btn btn-checo fw-semibold" onclick="window.print()">
+                        <i class="bi bi-printer-fill me-1"></i> Reimprimir Ticket
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="js/mockData.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/admin.js"></script>
+</body>
+</html>
