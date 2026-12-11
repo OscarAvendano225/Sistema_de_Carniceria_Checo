@@ -17,6 +17,17 @@ let estadoPublico = {
     listaPedido: [] // { producto_id, nombre, unidad_medida, precio_actual, cantidad }
 };
 
+/** Función principal de inicialización del portal público.
+ * Lo que entiendo que hace es agregar un EventListener.
+ * ¿Por qué lo hace? Primero hay que entender qué es el DOM: 
+ * El DOM (Document Object Model) es una representación estructurada de un documento HTML o XML. Permite a los lenguajes de programación, como JavaScript, interactuar con el contenido, la estructura y el estilo de la página web. Cuando se carga una página web, el navegador crea un árbol de nodos que representa todos los elementos del documento, como etiquetas HTML, atributos y texto. Este árbol es lo que se conoce como el DOM.
+ * 
+ * El EventListener es un mecanismo que permite a los desarrolladores web escuchar y responder a eventos específicos que ocurren en la página web. Un evento puede ser cualquier acción del usuario, como hacer clic en un botón, mover el mouse, presionar una tecla, o incluso eventos del sistema, como la carga de la página. Al agregar un EventListener a un elemento del DOM, se puede ejecutar una función específica cuando ocurre ese evento.
+ * 
+ * En este caso, el EventListener está escuchando el evento "DOMContentLoaded", que se dispara cuando el documento HTML ha sido completamente cargado y parseado, sin esperar a que se carguen hojas de estilo, imágenes y subframes. Esto asegura que el código dentro del EventListener se ejecute solo después de que todos los elementos del DOM estén disponibles para ser manipulados.
+ * 
+ * En resumen, la función principal de inicialización del portal público agrega un EventListener al objeto document para escuchar el evento "DOMContentLoaded". Cuando este evento ocurre, se ejecuta la función proporcionada, que contiene la lógica para inicializar y configurar la interfaz del portal público.
+ */
 document.addEventListener("DOMContentLoaded", async () => {
     const inputFecha = document.getElementById("inputFechaConsulta");
     const hoyStr = obtenerFechaRelativa(0);
