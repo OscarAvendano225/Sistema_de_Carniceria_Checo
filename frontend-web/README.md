@@ -1,2 +1,3 @@
-# Sistema_de_Carniceria_Checo
-Proyecto semestral que consiste en representar un sistema de un negocio local real (un negocio pequeño de abarrotes y venta de carne)
+﻿# Interfaz web de Carnicería Checo
+
+La [guía principal del proyecto](../README.md) incluye la instalación, el uso del portal y de las pantallas del personal, y el recorrido de los datos desde el navegador hasta la base.

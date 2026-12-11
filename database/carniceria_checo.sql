@@ -3,7 +3,7 @@
 -- Script de creación de esquema y carga inicial (MySQL 8.0+)
 -- ============================================================================
 
-DROP DATABASE IF EXISTS carniceria_checo;
+-- Instalación inicial. Si el esquema ya existe, conserva sus datos.
 CREATE DATABASE carniceria_checo CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE carniceria_checo;
 
@@ -13,7 +13,7 @@ CREATE TABLE NEGOCIO (
     nombre VARCHAR(100) NOT NULL,
     telefono VARCHAR(20) NOT NULL,
     zona_horaria VARCHAR(50) NOT NULL DEFAULT 'America/Mexico_City'
-);
+) ENGINE=InnoDB;
 
 -- 2. USUARIO (Contraseñas cifradas con SHA-256 - RNF-06)
 CREATE TABLE USUARIO (
@@ -25,7 +25,7 @@ CREATE TABLE USUARIO (
     rol ENUM('ADMIN', 'VENDEDOR') NOT NULL,
     activo BOOLEAN NOT NULL DEFAULT TRUE,
     CONSTRAINT fk_usuario_negocio FOREIGN KEY (negocio_id) REFERENCES NEGOCIO(id)
-);
+) ENGINE=InnoDB;
 
 -- 3. PRODUCTO
 CREATE TABLE PRODUCTO (
@@ -39,7 +39,7 @@ CREATE TABLE PRODUCTO (
     stock_minimo DECIMAL(10,3) NOT NULL DEFAULT 0.000,
     activo BOOLEAN NOT NULL DEFAULT TRUE,
     CONSTRAINT fk_producto_negocio FOREIGN KEY (negocio_id) REFERENCES NEGOCIO(id)
-);
+) ENGINE=InnoDB;
 
 -- 4. PRODUCTO_SUSTITUTO (RF-02 / RF-08)
 CREATE TABLE PRODUCTO_SUSTITUTO (
@@ -48,7 +48,7 @@ CREATE TABLE PRODUCTO_SUSTITUTO (
     PRIMARY KEY (producto_id, sustituto_id),
     CONSTRAINT fk_sust_principal FOREIGN KEY (producto_id) REFERENCES PRODUCTO(id) ON DELETE CASCADE,
     CONSTRAINT fk_sust_alternativo FOREIGN KEY (sustituto_id) REFERENCES PRODUCTO(id) ON DELETE CASCADE
-);
+) ENGINE=InnoDB;
 
 -- 5. PROVEEDOR (RF-05)
 CREATE TABLE PROVEEDOR (
@@ -57,7 +57,7 @@ CREATE TABLE PROVEEDOR (
     contacto VARCHAR(100),
     telefono VARCHAR(20),
     notas VARCHAR(255)
-);
+) ENGINE=InnoDB;
 
 -- 6. ENTRADA_INVENTARIO y DETALLE_ENTRADA (RF-06)
 CREATE TABLE ENTRADA_INVENTARIO (
@@ -68,7 +68,7 @@ CREATE TABLE ENTRADA_INVENTARIO (
     observaciones VARCHAR(255),
     CONSTRAINT fk_entrada_proveedor FOREIGN KEY (proveedor_id) REFERENCES PROVEEDOR(id),
     CONSTRAINT fk_entrada_usuario FOREIGN KEY (usuario_id) REFERENCES USUARIO(id)
-);
+) ENGINE=InnoDB;
 
 CREATE TABLE DETALLE_ENTRADA (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -78,7 +78,7 @@ CREATE TABLE DETALLE_ENTRADA (
     costo_unitario DECIMAL(10,2) NOT NULL DEFAULT 0.00,
     CONSTRAINT fk_det_entrada FOREIGN KEY (entrada_id) REFERENCES ENTRADA_INVENTARIO(entrada_id) ON DELETE CASCADE,
     CONSTRAINT fk_det_entrada_prod FOREIGN KEY (producto_id) REFERENCES PRODUCTO(id)
-);
+) ENGINE=InnoDB;
 
 -- 7. MERMA (RF-04)
 CREATE TABLE MERMA (
@@ -90,7 +90,7 @@ CREATE TABLE MERMA (
     fecha DATE NOT NULL,
     CONSTRAINT fk_merma_producto FOREIGN KEY (producto_id) REFERENCES PRODUCTO(id),
     CONSTRAINT fk_merma_usuario FOREIGN KEY (usuario_id) REFERENCES USUARIO(id)
-);
+) ENGINE=InnoDB;
 
 -- 8. CLIENTE (RF-09)
 CREATE TABLE CLIENTE (
@@ -98,7 +98,7 @@ CREATE TABLE CLIENTE (
     nombre VARCHAR(120) NOT NULL,
     telefono VARCHAR(20),
     direccion VARCHAR(255)
-);
+) ENGINE=InnoDB;
 
 -- 9. VENTA y DETALLE_VENTA (RF-07 / RF-10 / RN-05)
 CREATE TABLE VENTA (
@@ -110,9 +110,10 @@ CREATE TABLE VENTA (
     tipo_venta ENUM('MOSTRADOR', 'DOMICILIO') NOT NULL DEFAULT 'MOSTRADOR',
     metodo_pago ENUM('EFECTIVO', 'TRANSFERENCIA', 'TARJETA') NOT NULL DEFAULT 'EFECTIVO',
     total DECIMAL(10,2) NOT NULL,
+    INDEX idx_venta_fecha (fecha_hora),
     CONSTRAINT fk_venta_usuario FOREIGN KEY (usuario_id) REFERENCES USUARIO(id),
     CONSTRAINT fk_venta_cliente FOREIGN KEY (cliente_id) REFERENCES CLIENTE(id)
-);
+) ENGINE=InnoDB;
 
 CREATE TABLE DETALLE_VENTA (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -123,7 +124,7 @@ CREATE TABLE DETALLE_VENTA (
     subtotal DECIMAL(10,2) NOT NULL,
     CONSTRAINT fk_det_venta FOREIGN KEY (venta_id) REFERENCES VENTA(venta_id) ON DELETE CASCADE,
     CONSTRAINT fk_det_venta_prod FOREIGN KEY (producto_id) REFERENCES PRODUCTO(id)
-);
+) ENGINE=InnoDB;
 
 -- 10. HORARIO_SEMANAL (RF-12)
 CREATE TABLE HORARIO_SEMANAL (
@@ -135,7 +136,7 @@ CREATE TABLE HORARIO_SEMANAL (
     hora_cierre TIME NULL,
     UNIQUE KEY uk_negocio_dia (negocio_id, dia_semana),
     CONSTRAINT fk_horario_negocio FOREIGN KEY (negocio_id) REFERENCES NEGOCIO(id)
-);
+) ENGINE=InnoDB;
 
 -- 11. EXCEPCION_HORARIO (RF-12 / RN-04)
 CREATE TABLE EXCEPCION_HORARIO (
@@ -148,7 +149,7 @@ CREATE TABLE EXCEPCION_HORARIO (
     motivo VARCHAR(200),
     UNIQUE KEY uk_negocio_fecha (negocio_id, fecha),
     CONSTRAINT fk_excepcion_negocio FOREIGN KEY (negocio_id) REFERENCES NEGOCIO(id)
-);
+) ENGINE=InnoDB;
 
 -- 12. AVISO (RF-13)
 CREATE TABLE AVISO (
@@ -159,7 +160,7 @@ CREATE TABLE AVISO (
     fecha_publicacion DATE NOT NULL,
     activo BOOLEAN NOT NULL DEFAULT TRUE,
     CONSTRAINT fk_aviso_negocio FOREIGN KEY (negocio_id) REFERENCES NEGOCIO(id)
-);
+) ENGINE=InnoDB;
 
 -- ============================================================================
 -- DATOS INICIALES (SEED)

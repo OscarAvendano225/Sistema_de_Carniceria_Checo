@@ -20,7 +20,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     estadoPOS.sesion = sesion;
     document.getElementById("infoUsuarioNav").innerHTML =
-        `<i class="bi bi-person-badge me-1"></i> ${sesion.nombre} (${sesion.rol})`;
+        `<i class="bi bi-person-badge me-1"></i> ${escaparHTML(sesion.nombre)} (${escaparHTML(sesion.rol)})`;
 
     if (sesion.rol === "ADMIN") {
         document.getElementById("btnIrAdminNav").classList.remove("d-none");
@@ -29,35 +29,28 @@ document.addEventListener("DOMContentLoaded", async () => {
     modalTicketInstancia = new bootstrap.Modal(document.getElementById("modalTicket"));
     modalMermaInstancia = new bootstrap.Modal(document.getElementById("modalMerma"));
 
-    await cargarProductosPOS();
     configurarEventosPOS();
+    await cargarProductosPOS().catch(informarError);
 });
 
 function configurarEventosPOS() {
-    document.getElementById("btnCerrarSesion").addEventListener("click", () => {
-        CarniceriaAPI.cerrarSesion();
-        window.location.href = "login.html";
+    document.getElementById("btnCerrarSesion").addEventListener("click", async () => {
+        try {
+            await CarniceriaAPI.cerrarSesion();
+        } finally {
+            window.location.href = "login.html";
+        }
     });
 
     document.getElementById("posFiltroCategoria").addEventListener("change", renderizarTablaPOS);
     document.getElementById("posBuscador").addEventListener("input", renderizarTablaPOS);
 
-    // Mostrar/ocultar formulario de cliente según tipo de venta (RF-09)
-    document.getElementById("selectTipoVenta").addEventListener("change", (e) => {
-        const secCliente = document.getElementById("seccionDatosCliente");
-        if (e.target.value === "DOMICILIO") {
-            secCliente.classList.remove("d-none");
-        } else {
-            secCliente.classList.add("d-none");
-        }
-    });
-
     // Autocompletar cliente frecuente si coincide el teléfono (RF-09)
     document.getElementById("inputClienteTel").addEventListener("blur", async (e) => {
         const tel = e.target.value.trim();
         if (tel.length >= 7) {
-            const cliente = await CarniceriaAPI.buscarClientePorTelefono(tel);
-            if (cliente) {
+            const cliente = await CarniceriaAPI.buscarClientePorTelefono(tel).catch(informarError);
+            if (cliente && e.target.value.trim() === tel) {
                 document.getElementById("inputClienteNombre").value = cliente.nombre;
                 document.getElementById("inputClienteDireccion").value = cliente.direccion || "";
             }
@@ -99,7 +92,7 @@ function renderizarTablaPOS() {
         const sinStock = prod.stock_actual <= 0;
         const bajoStock = !sinStock && prod.stock_actual <= prod.stock_minimo;
         const unidad = prod.unidad_medida === "KG" ? "kg" : "pza";
-        const step = prod.unidad_medida === "KG" ? "0.25" : "1";
+        const step = prod.unidad_medida === "KG" ? "0.001" : "1";
         const valDefault = prod.unidad_medida === "KG" ? "0.5" : "1";
 
         let badgeStock = `<span class="badge bg-success">${prod.stock_actual} ${unidad}</span>`;
@@ -112,7 +105,7 @@ function renderizarTablaPOS() {
         return `
             <tr class="${sinStock ? "table-secondary" : ""}">
                 <td>
-                    <div class="fw-semibold">${prod.nombre}</div>
+                    <div class="fw-semibold">${escaparHTML(prod.nombre)}</div>
                     <small class="text-muted">${prod.categoria}</small>
                 </td>
                 <td class="fw-bold text-danger">$${prod.precio_actual.toFixed(2)}/${unidad}</td>
@@ -125,7 +118,7 @@ function renderizarTablaPOS() {
                         </button>
                     ` : `
                         <div class="input-group input-group-sm">
-                            <label for="pos-cant-${prod.id}" class="visually-hidden">Cantidad ${prod.nombre}</label>
+                            <label for="pos-cant-${prod.id}" class="visually-hidden">Cantidad ${escaparHTML(prod.nombre)}</label>
                             <input type="number" id="pos-cant-${prod.id}" class="form-control"
                                    value="${valDefault}" min="${step}" max="${prod.stock_actual}" step="${step}">
                             <button type="button" class="btn btn-checo" onclick="agregarAVenta(${prod.id})" title="Agregar a venta">
@@ -153,7 +146,10 @@ function agregarAVenta(productoId, cantidadForzada = null) {
 
     // RN-01: Piezas enteras, kilos permiten decimales
     if (prod.unidad_medida === "PIEZA") {
-        cantidad = Math.floor(cantidad);
+        if (!Number.isInteger(cantidad)) {
+            alert("Ingresa una cantidad entera para productos por pieza.");
+            return;
+        }
     }
 
     if (isNaN(cantidad) || cantidad <= 0) {
@@ -210,7 +206,7 @@ function mostrarSustitutos(productoId, motivoExtra = null) {
             const cantSugerida = sub.unidad_medida === "KG" ? 0.5 : 1;
             return `
                 <button type="button" class="btn btn-sm btn-dark" onclick="agregarAVenta(${sub.id}, ${cantSugerida})">
-                    + Agregar ${sub.nombre} ($${sub.precio_actual.toFixed(2)}/${unidad} · Stock: ${sub.stock_actual})
+                    + Agregar ${escaparHTML(sub.nombre)} ($${sub.precio_actual.toFixed(2)}/${unidad} · Stock: ${sub.stock_actual})
                 </button>
             `;
         }).join("");
@@ -251,7 +247,7 @@ function renderizarCarritoVenta() {
         return `
             <div class="d-flex justify-content-between align-items-center bg-white border rounded p-2 mb-2">
                 <div>
-                    <div class="fw-semibold small">${item.nombre}</div>
+                    <div class="fw-semibold small">${escaparHTML(item.nombre)}</div>
                     <div class="text-muted small">${item.cantidad} ${unidad} x $${item.precio_actual.toFixed(2)}</div>
                 </div>
                 <div class="d-flex align-items-center gap-2">
@@ -273,12 +269,15 @@ async function procesarVentaPOS() {
     const tipo_venta = document.getElementById("selectTipoVenta").value;
     const metodo_pago = document.getElementById("selectMetodoPago").value;
 
-    const cliente_datos = tipo_venta === "DOMICILIO" ? {
+    const cliente_datos = {
         telefono: document.getElementById("inputClienteTel").value,
         nombre: document.getElementById("inputClienteNombre").value,
         direccion: document.getElementById("inputClienteDireccion").value
-    } : null;
+    };
 
+    const boton = document.getElementById("btnConfirmarVenta");
+    if (boton.disabled) return;
+    boton.disabled = true;
     try {
         const resultado = await CarniceriaAPI.registrarVenta({
             tipo_venta,
@@ -293,12 +292,12 @@ async function procesarVentaPOS() {
         document.getElementById("inputClienteNombre").value = "";
         document.getElementById("inputClienteDireccion").value = "";
         renderizarCarritoVenta();
-        await cargarProductosPOS();
-
-        // Mostrar Ticket Digital con folio único (RF-10)
         mostrarModalTicket(resultado.negocio, resultado.venta);
+        await cargarProductosPOS().catch(informarError);
     } catch (error) {
         alert("Error al registrar venta: " + error.message);
+    } finally {
+        boton.disabled = estadoPOS.carritoVenta.length === 0;
     }
 }
 
@@ -308,7 +307,7 @@ function mostrarModalTicket(negocio, venta) {
         const u = d.unidad_medida === "KG" ? "kg" : "pza";
         return `
             <div class="d-flex justify-content-between small">
-                <span>${d.cantidad}${u} ${d.nombre}</span>
+                <span>${d.cantidad}${u} ${escaparHTML(d.nombre)}</span>
                 <span>$${d.subtotal.toFixed(2)}</span>
             </div>
             <div class="text-muted" style="font-size: 0.72rem;">
@@ -320,22 +319,22 @@ function mostrarModalTicket(negocio, venta) {
     const bloqueCliente = venta.cliente ? `
         <div class="ticket-linea"></div>
         <div class="small">
-            <div><strong>Cliente:</strong> ${venta.cliente.nombre}</div>
-            ${venta.cliente.telefono ? `<div><strong>Tel:</strong> ${venta.cliente.telefono}</div>` : ""}
-            ${venta.cliente.direccion ? `<div><strong>Dir:</strong> ${venta.cliente.direccion}</div>` : ""}
+            <div><strong>Cliente:</strong> ${escaparHTML(venta.cliente.nombre)}</div>
+            ${venta.cliente.telefono ? `<div><strong>Tel:</strong> ${escaparHTML(venta.cliente.telefono)}</div>` : ""}
+            ${venta.cliente.direccion ? `<div><strong>Dir:</strong> ${escaparHTML(venta.cliente.direccion)}</div>` : ""}
         </div>
     ` : "";
 
     ticketDiv.innerHTML = `
         <div class="text-center">
-            <div class="fw-bold fs-6 text-uppercase">${negocio.nombre}</div>
+            <div class="fw-bold fs-6 text-uppercase">${escaparHTML(negocio.nombre)}</div>
             <div class="small">Comprobante Interno de Venta</div>
             <div class="fw-bold mt-1">FOLIO: ${venta.folio}</div>
         </div>
         <div class="ticket-linea"></div>
         <div class="small">
             <div><strong>Fecha:</strong> ${venta.fecha_hora}</div>
-            <div><strong>Atendió:</strong> ${venta.vendedor_nombre}</div>
+            <div><strong>Atendió:</strong> ${escaparHTML(venta.vendedor_nombre)}</div>
             <div><strong>Modalidad:</strong> ${venta.tipo_venta}</div>
             <div><strong>Pago:</strong> ${venta.metodo_pago}</div>
         </div>
@@ -361,7 +360,7 @@ function llenarSelectMermas() {
     const conStock = estadoPOS.productos.filter(p => p.stock_actual > 0);
     select.innerHTML = conStock.map(p => {
         const u = p.unidad_medida === "KG" ? "kg" : "pza";
-        return `<option value="${p.id}">${p.nombre} (Disponible: ${p.stock_actual} ${u})</option>`;
+        return `<option value="${p.id}">${escaparHTML(p.nombre)} (Disponible: ${p.stock_actual} ${u})</option>`;
     }).join("");
 }
 

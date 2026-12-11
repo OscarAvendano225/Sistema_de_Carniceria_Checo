@@ -22,19 +22,22 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     document.getElementById("infoAdminNav").innerHTML =
-        `<i class="bi bi-person-check-fill me-1"></i> ${sesion.nombre} (ADMIN)`;
+        `<i class="bi bi-person-check-fill me-1"></i> ${escaparHTML(sesion.nombre)} (ADMIN)`;
 
     modalProdInstancia = new bootstrap.Modal(document.getElementById("modalProducto"));
     modalTicketAdminInstancia = new bootstrap.Modal(document.getElementById("modalTicketAdmin"));
 
     configurarEventosAdmin();
-    await recargarTodoAdmin();
+    await recargarTodoAdmin().catch(informarError);
 });
 
 function configurarEventosAdmin() {
-    document.getElementById("btnCerrarSesionAdmin").addEventListener("click", () => {
-        CarniceriaAPI.cerrarSesion();
-        window.location.href = "login.html";
+    document.getElementById("btnCerrarSesionAdmin").addEventListener("click", async () => {
+        try {
+            await CarniceriaAPI.cerrarSesion();
+        } finally {
+            window.location.href = "login.html";
+        }
     });
 
     // Catálogo y Sustitutos
@@ -70,6 +73,7 @@ function configurarEventosAdmin() {
 async function recargarTodoAdmin() {
     estadoAdmin.datos = await CarniceriaAPI.obtenerResumenAdmin();
     const d = estadoAdmin.datos;
+    estadoAdmin.ventasVisibles = d.ventas;
 
     // KPIs superiores y alerta de stock mínimo (RF-03)
     const activos = d.productos.filter(p => p.activo);
@@ -112,7 +116,7 @@ function renderizarTablaProductosAdmin() {
 
         return `
             <tr class="${alertaMinimo ? "table-warning" : (!prod.activo ? "table-secondary text-muted" : "")}">
-                <td class="fw-semibold">${prod.nombre}</td>
+                <td class="fw-semibold">${escaparHTML(prod.nombre)}</td>
                 <td>${prod.categoria}</td>
                 <td>$${prod.precio_actual.toFixed(2)} / ${u}</td>
                 <td>
@@ -157,6 +161,7 @@ function abrirModalEditarProducto(id) {
     document.getElementById("prodUnidad").value = prod.unidad_medida;
     document.getElementById("prodPrecio").value = prod.precio_actual;
     document.getElementById("prodStock").value = prod.stock_actual;
+    document.getElementById("prodStock").dataset.original = prod.stock_actual;
     document.getElementById("prodStockMin").value = prod.stock_minimo;
     document.getElementById("prodActivo").checked = prod.activo;
     modalProdInstancia.show();
@@ -171,6 +176,8 @@ async function guardarFormularioProducto(e) {
             categoria: document.getElementById("prodCategoria").value,
             unidad_medida: document.getElementById("prodUnidad").value,
             precio_actual: parseFloat(document.getElementById("prodPrecio").value),
+            stock_original: document.getElementById("prodId").value
+                ? Number(document.getElementById("prodStock").dataset.original) : null,
             stock_actual: parseFloat(document.getElementById("prodStock").value),
             stock_minimo: parseFloat(document.getElementById("prodStockMin").value),
             activo: document.getElementById("prodActivo").checked
@@ -189,7 +196,7 @@ async function cambiarEstadoProducto(id) {
 
 function renderizarSustitutosAdmin() {
     const prods = estadoAdmin.datos.productos.filter(p => p.activo);
-    const opciones = prods.map(p => `<option value="${p.id}">${p.nombre}</option>`).join("");
+    const opciones = prods.map(p => `<option value="${p.id}">${escaparHTML(p.nombre)}</option>`).join("");
 
     document.getElementById("selectProdPrincipal").innerHTML = opciones;
     document.getElementById("selectProdSustituto").innerHTML = opciones;
@@ -207,8 +214,8 @@ function renderizarSustitutosAdmin() {
         const p2 = estadoAdmin.datos.productos.find(p => p.id === r.sustituto_id);
         return `
             <tr>
-                <td>${p1 ? p1.nombre : r.producto_id}</td>
-                <td>${p2 ? p2.nombre : r.sustituto_id}</td>
+                <td>${escaparHTML(p1 ? p1.nombre : r.producto_id)}</td>
+                <td>${escaparHTML(p2 ? p2.nombre : r.sustituto_id)}</td>
                 <td class="text-center">
                     <button class="btn btn-sm btn-outline-danger py-0 px-1" onclick="quitarSustituto(${r.producto_id}, ${r.sustituto_id})">
                         <i class="bi bi-trash"></i>
@@ -246,10 +253,10 @@ function renderizarProveedoresYEntradas() {
     tbodyProv.innerHTML = provs.map(p => `
         <tr>
             <td>
-                <div class="fw-semibold">${p.nombre_comercial}</div>
-                <div class="text-muted" style="font-size:0.75rem;">${p.contacto || ""} · ${p.notas || ""}</div>
+                <div class="fw-semibold">${escaparHTML(p.nombre_comercial)}</div>
+                <div class="text-muted" style="font-size:0.75rem;">${escaparHTML(p.contacto || "")} · ${escaparHTML(p.notas || "")}</div>
             </td>
-            <td>${p.telefono || "-"}</td>
+            <td>${escaparHTML(p.telefono || "-")}</td>
             <td>
                 <button class="btn btn-sm btn-outline-primary py-0 px-2" onclick="editarProveedor(${p.id})">
                     <i class="bi bi-pencil"></i>
@@ -260,11 +267,11 @@ function renderizarProveedoresYEntradas() {
 
     // Selects de entrada de mercancía
     document.getElementById("selectEntradaProveedor").innerHTML =
-        provs.map(p => `<option value="${p.id}">${p.nombre_comercial}</option>`).join("");
+        provs.map(p => `<option value="${p.id}">${escaparHTML(p.nombre_comercial)}</option>`).join("");
 
     const prodsActivos = estadoAdmin.datos.productos.filter(p => p.activo);
     document.getElementById("selectEntradaProducto").innerHTML =
-        prodsActivos.map(p => `<option value="${p.id}">${p.nombre} (${p.unidad_medida})</option>`).join("");
+        prodsActivos.map(p => `<option value="${p.id}">${escaparHTML(p.nombre)} (${p.unidad_medida})</option>`).join("");
 
     // Historial de entradas
     const tbodyEnt = document.getElementById("tablaHistorialEntradas");
@@ -273,11 +280,14 @@ function renderizarProveedoresYEntradas() {
         tbodyEnt.innerHTML = `<tr><td colspan="4" class="text-center text-muted">Aún no hay entradas registradas.</td></tr>`;
     } else {
         tbodyEnt.innerHTML = entradas.map(ent => {
-            const resumen = ent.detalle.map(d => `${d.cantidad} ${d.unidad_medida === "KG" ? "kg" : "pza"} ${d.producto_nombre}`).join(", ");
+            const resumen = ent.detalle.map(d => `${d.cantidad} ${d.unidad_medida === "KG" ? "kg" : "pza"} ${escaparHTML(d.producto_nombre)} a $${d.costo_unitario.toFixed(2)}`).join(", ");
             return `
                 <tr>
                     <td>${ent.fecha}</td>
-                    <td class="fw-semibold">${ent.proveedor_nombre}</td>
+                    <td class="fw-semibold">${escaparHTML(ent.proveedor_nombre)}
+                        <div class="small fw-normal">${escaparHTML(ent.usuario_nombre)}</div>
+                        <div class="small fw-normal">${escaparHTML(ent.observaciones)}</div>
+                    </td>
                     <td>${resumen}</td>
                     <td class="fw-bold">$${ent.total_costo.toFixed(2)}</td>
                 </tr>
@@ -360,7 +370,7 @@ function renderizarLineasEntrada() {
 
     cont.innerHTML = estadoAdmin.lineasEntrada.map((l, idx) => `
         <div class="d-flex justify-content-between align-items-center border rounded px-2 py-1 mb-1 bg-white text-dark">
-            <span><strong>+${l.cantidad} ${l.unidad_medida === "KG" ? "kg" : "pza"}</strong> de ${l.producto_nombre} ($${l.costo_unitario.toFixed(2)} c/u)</span>
+            <span><strong>+${l.cantidad} ${l.unidad_medida === "KG" ? "kg" : "pza"}</strong> de ${escaparHTML(l.producto_nombre)} ($${l.costo_unitario.toFixed(2)} c/u)</span>
             <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1" onclick="quitarLineaEntrada(${idx})">
                 <i class="bi bi-x"></i>
             </button>
@@ -393,7 +403,9 @@ async function confirmarEntradaInventario() {
 async function filtrarVentasAdmin() {
     const fechaInicio = document.getElementById("filtroVentaInicio").value;
     const fechaFin = document.getElementById("filtroVentaFin").value;
-    const res = await CarniceriaAPI.consultarHistorialVentas({ fechaInicio, fechaFin });
+    const res = await CarniceriaAPI.consultarHistorialVentas({ fechaInicio, fechaFin }).catch(informarError);
+    if (!res) return;
+    estadoAdmin.ventasVisibles = res.ventas;
     renderizarHistorialVentasAdmin(res.ventas, res.totalAcumulado);
 }
 
@@ -410,12 +422,12 @@ function renderizarHistorialVentasAdmin(ventas, totalAcumulado) {
         <tr>
             <td class="fw-bold text-danger">${v.folio}</td>
             <td>${v.fecha_hora}</td>
-            <td>${v.vendedor_nombre}</td>
+            <td>${escaparHTML(v.vendedor_nombre)}</td>
             <td><span class="badge ${v.tipo_venta === "DOMICILIO" ? "bg-info text-dark" : "bg-light text-dark border"}">${v.tipo_venta}</span></td>
             <td>${v.metodo_pago}</td>
             <td class="fw-bold">$${v.total.toFixed(2)}</td>
             <td>
-                <button class="btn btn-sm btn-outline-dark py-0 px-2" onclick="verTicketHistorial('${v.folio}')">
+                <button class="btn btn-sm btn-outline-dark py-0 px-2" onclick="verTicketHistorial(${v.venta_id})">
                     <i class="bi bi-receipt"></i> Ver Ticket
                 </button>
             </td>
@@ -423,8 +435,8 @@ function renderizarHistorialVentasAdmin(ventas, totalAcumulado) {
     `).join("");
 }
 
-function verTicketHistorial(folio) {
-    const venta = estadoAdmin.datos.ventas.find(v => v.folio === folio);
+function verTicketHistorial(ventaId) {
+    const venta = estadoAdmin.ventasVisibles.find(v => v.venta_id === ventaId);
     if (!venta) return;
 
     const negocio = estadoAdmin.datos.negocio;
@@ -433,7 +445,7 @@ function verTicketHistorial(folio) {
         const u = d.unidad_medida === "KG" ? "kg" : "pza";
         return `
             <div class="d-flex justify-content-between small">
-                <span>${d.cantidad}${u} ${d.nombre}</span>
+                <span>${d.cantidad}${u} ${escaparHTML(d.nombre)}</span>
                 <span>$${d.subtotal.toFixed(2)}</span>
             </div>
         `;
@@ -441,18 +453,21 @@ function verTicketHistorial(folio) {
 
     ticketDiv.innerHTML = `
         <div class="text-center">
-            <div class="fw-bold fs-6 text-uppercase">${negocio.nombre}</div>
+            <div class="fw-bold fs-6 text-uppercase">${escaparHTML(negocio.nombre)}</div>
             <div class="small">Reimpresión de Comprobante</div>
             <div class="fw-bold mt-1">FOLIO: ${venta.folio}</div>
         </div>
         <div class="ticket-linea"></div>
         <div class="small">
             <div><strong>Fecha:</strong> ${venta.fecha_hora}</div>
-            <div><strong>Atendió:</strong> ${venta.vendedor_nombre}</div>
+            <div><strong>Atendió:</strong> ${escaparHTML(venta.vendedor_nombre)}</div>
             <div><strong>Modalidad:</strong> ${venta.tipo_venta}</div>
             <div><strong>Pago:</strong> ${venta.metodo_pago}</div>
         </div>
         <div class="ticket-linea"></div>
+        ${venta.cliente ? `<div class="mb-2">Cliente: ${escaparHTML(venta.cliente.nombre)}
+            <div>${escaparHTML(venta.cliente.telefono)}</div>
+            <div>${escaparHTML(venta.cliente.direccion)}</div></div>` : ""}
         <div class="mb-2">${filasProductos}</div>
         <div class="ticket-linea"></div>
         <div class="d-flex justify-content-between fw-bold fs-6">
@@ -474,10 +489,10 @@ function renderizarMermasAdmin(mermas) {
     tbody.innerHTML = mermas.map(m => `
         <tr>
             <td>${m.fecha}</td>
-            <td class="fw-semibold">${m.producto_nombre}</td>
+            <td class="fw-semibold">${escaparHTML(m.producto_nombre)}</td>
             <td class="text-danger fw-bold">-${m.cantidad}</td>
-            <td>${m.motivo}</td>
-            <td>${m.usuario_nombre}</td>
+            <td>${escaparHTML(m.motivo)}</td>
+            <td>${escaparHTML(m.usuario_nombre)}</td>
         </tr>
     `).join("");
 }
@@ -526,8 +541,11 @@ function renderizarHorariosYAvisosAdmin() {
             <tr>
                 <td class="fw-semibold">${e.fecha}</td>
                 <td>${e.cerrado ? '<span class="badge bg-danger">Cerrado</span>' : `${e.hora_apertura} - ${e.hora_cierre}`}</td>
-                <td>${e.motivo || "-"}</td>
+                <td>${escaparHTML(e.motivo || "-")}</td>
                 <td class="text-end">
+                    <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" onclick="editarExcepcion(${e.id})" title="Editar excepción">
+                        <i class="bi bi-pencil-fill"></i>
+                    </button>
                     <button class="btn btn-sm btn-outline-danger py-0 px-2" onclick="borrarExcepcion(${e.id})" title="Retirar excepción">
                         <i class="bi bi-trash"></i>
                     </button>
@@ -546,8 +564,8 @@ function renderizarHorariosYAvisosAdmin() {
             <div class="d-flex justify-content-between align-items-center border rounded p-2 ${a.activo ? "bg-white" : "bg-light text-muted"}">
                 <div>
                     <span class="badge ${a.activo ? "bg-success" : "bg-secondary"} me-1">${a.activo ? "Visible" : "Oculto"}</span>
-                    <strong class="small">${a.titulo}:</strong>
-                    <span class="small">${a.contenido}</span>
+                    <strong class="small">${escaparHTML(a.titulo)}:</strong>
+                    <span class="small">${escaparHTML(a.contenido)}</span>
                 </div>
                 <div class="d-flex gap-1 ms-2">
                     <button class="btn btn-sm btn-outline-secondary py-0 px-2" onclick="cambiarEstadoAviso(${a.id})" title="Mostrar/Ocultar">
@@ -578,6 +596,19 @@ async function guardarSemanaHabitual(e) {
     } catch (error) {
         alert(error.message);
     }
+}
+
+function editarExcepcion(id) {
+    const excepcion = estadoAdmin.datos.excepciones.find(registro => registro.id === id);
+    if (!excepcion) return;
+    document.getElementById("excFecha").value = excepcion.fecha;
+    const cerrado = document.getElementById("excCerrado");
+    cerrado.checked = excepcion.cerrado;
+    cerrado.dispatchEvent(new Event("change"));
+    document.getElementById("excApertura").value = excepcion.hora_apertura || "";
+    document.getElementById("excCierre").value = excepcion.hora_cierre || "";
+    document.getElementById("excMotivo").value = excepcion.motivo || "";
+    document.getElementById("excFecha").focus();
 }
 
 async function guardarExcepcion(e) {

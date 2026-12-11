@@ -30,20 +30,17 @@ let estadoPublico = {
  */
 document.addEventListener("DOMContentLoaded", async () => {
     const inputFecha = document.getElementById("inputFechaConsulta");
-    const hoyStr = obtenerFechaRelativa(0);
-    const mananaStr = obtenerFechaRelativa(1);
-
+    const hoyStr = fechaNegocio();
     inputFecha.value = hoyStr;
-    document.getElementById("ayudaFechaPrueba").textContent =
-        `Tip de prueba: selecciona mañana (${mananaStr}) para verificar la precedencia de una excepción de horario.`;
-
-    await cargarDatosPortal(hoyStr);
+    await cargarDatosPortal(hoyStr).catch(informarError);
+    window.addEventListener("focus", () => {
+        if (inputFecha.value) cargarDatosPortal(inputFecha.value).catch(informarError);
+    });
 
     // Eventos de filtro y consulta
     inputFecha.addEventListener("change", async (e) => {
         if (e.target.value) {
-            const horario = await CarniceriaAPI.consultarHorarioPorFecha(e.target.value);
-            renderizarHorarioFecha(horario);
+            await cargarDatosPortal(e.target.value).catch(informarError);
         }
     });
 
@@ -61,10 +58,18 @@ document.addEventListener("DOMContentLoaded", async () => {
 
 async function cargarDatosPortal(fechaStr) {
     const resumen = await CarniceriaAPI.obtenerResumenPublico(fechaStr);
+    if (document.getElementById("inputFechaConsulta").value !== fechaStr) return;
+    document.getElementById("errorConexion").hidden = true;
     estadoPublico.negocio = resumen.negocio;
     estadoPublico.productos = resumen.productosActivos;
 
     document.getElementById("nombreNegocioNav").textContent = resumen.negocio.nombre;
+    estadoPublico.listaPedido = estadoPublico.listaPedido.flatMap(item => {
+        const producto = estadoPublico.productos.find(p => p.id === item.producto_id);
+        return producto && producto.stock_actual >= item.cantidad
+            ? [{ ...item, nombre: producto.nombre, precio_actual: producto.precio_actual }]
+            : [];
+    });
     renderizarHorarioFecha(resumen.horarioFecha);
     renderizarSemanaHabitual(resumen.horarioSemanal);
     renderizarAvisos(resumen.avisosActivos);
@@ -126,10 +131,10 @@ function renderizarAvisos(avisos) {
     contenedor.innerHTML = avisos.map(aviso => `
         <div class="p-3 rounded shadow-sm card-aviso">
             <div class="d-flex justify-content-between align-items-center mb-1">
-                <h3 class="h6 fw-bold mb-0">${aviso.titulo}</h3>
+                <h3 class="h6 fw-bold mb-0">${escaparHTML(aviso.titulo)}</h3>
                 <span class="badge bg-light text-dark border">${aviso.fecha_publicacion}</span>
             </div>
-            <p class="small text-secondary mb-0">${aviso.contenido}</p>
+            <p class="small text-secondary mb-0">${escaparHTML(aviso.contenido)}</p>
         </div>
     `).join("");
 }
@@ -153,7 +158,8 @@ function renderizarCatalogo() {
     grid.innerHTML = filtrados.map(prod => {
         const disponible = prod.stock_actual > 0;
         const etiquetaUnidad = prod.unidad_medida === "KG" ? "kg" : "pza";
-        const step = prod.unidad_medida === "KG" ? "0.25" : "1";
+        const step = prod.unidad_medida === "KG" ? "0.5" : "1";
+        const sePuedePedir = prod.stock_actual >= Number(step);
         const valorInicial = prod.unidad_medida === "KG" ? "0.5" : "1";
 
         return `
@@ -169,7 +175,7 @@ function renderizarCatalogo() {
                             </span>
                         </div>
 
-                        <h3 class="h6 fw-bold mb-1">${prod.nombre}</h3>
+                        <h3 class="h6 fw-bold mb-1">${escaparHTML(prod.nombre)}</h3>
                         <p class="h5 text-danger fw-bold mb-1">
                             $${prod.precio_actual.toFixed(2)} <small class="fs-6 text-muted fw-normal">/ ${etiquetaUnidad}</small>
                         </p>
@@ -178,9 +184,9 @@ function renderizarCatalogo() {
                         </p>
 
                         <div class="mt-auto">
-                            ${disponible ? `
+                            ${sePuedePedir ? `
                                 <div class="input-group input-group-sm">
-                                    <label for="cant-${prod.id}" class="visually-hidden">Cantidad de ${prod.nombre}</label>
+                                    <label for="cant-${prod.id}" class="visually-hidden">Cantidad de ${escaparHTML(prod.nombre)}</label>
                                     <input type="number" id="cant-${prod.id}" class="form-control"
                                            value="${valorInicial}" min="${step}" max="${prod.stock_actual}" step="${step}">
                                     <button class="btn btn-checo" type="button" onclick="agregarALista(${prod.id})">
@@ -203,15 +209,9 @@ function agregarALista(productoId) {
     if (!producto || producto.stock_actual <= 0) return;
 
     const input = document.getElementById(`cant-${productoId}`);
-    let cantidad = parseFloat(input.value);
-
-    // Validación RN-01: piezas deben ser enteras, kilos permiten decimales
-    if (producto.unidad_medida === "PIEZA") {
-        cantidad = Math.floor(cantidad);
-    }
-
-    if (isNaN(cantidad) || cantidad <= 0) {
-        alert("Ingresa una cantidad válida mayor a cero.");
+    const cantidad = input.valueAsNumber;
+    if (!input.checkValidity() || !Number.isFinite(cantidad)) {
+        alert("Selecciona una cantidad en incrementos de medio kilo o de una pieza.");
         return;
     }
 
@@ -271,7 +271,7 @@ function renderizarListaPedido() {
         return `
             <div class="d-flex justify-content-between align-items-center border-bottom py-2">
                 <div>
-                    <div class="fw-semibold small">${item.nombre}</div>
+                    <div class="fw-semibold small">${escaparHTML(item.nombre)}</div>
                     <div class="text-muted small">${item.cantidad} ${unidad} x $${item.precio_actual.toFixed(2)}</div>
                 </div>
                 <div class="d-flex align-items-center gap-2">
@@ -306,8 +306,8 @@ function generarTextoPedido() {
 
 function enviarPedidoWhatsApp() {
     const mensaje = encodeURIComponent(generarTextoPedido());
-    const telefono = estadoPublico.negocio.telefono;
-    window.open(`https://wa.me/52${telefono}?text=${mensaje}`, "_blank");
+    const telefono = estadoPublico.negocio.telefono.replace(/\D/g, "");
+    window.open(`https://wa.me/${telefono.length === 10 ? "52" + telefono : telefono}?text=${mensaje}`, "_blank", "noopener");
 }
 
 function copiarResumenLista() {

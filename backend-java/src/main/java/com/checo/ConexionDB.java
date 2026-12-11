@@ -12,7 +12,7 @@ public class ConexionDB {
     private static final Properties props = new Properties();
 
     static {
-        File archivoConfig = new File("db.properties");
+        File archivoConfig = new File(System.getenv().getOrDefault("CHECO_DB_CONFIG", "db.properties"));
         if (!archivoConfig.exists()) {
             archivoConfig = new File("backend-java/db.properties");
         }
@@ -34,7 +34,7 @@ public class ConexionDB {
         String pass = props.getProperty("db.password", "");
 
         String url = String.format(
-            "jdbc:mysql://%s:%s/%s?useSSL=false&serverTimezone=America/Mexico_City&allowPublicKeyRetrieval=true",
+            "jdbc:mysql://%s:%s/%s?useSSL=false&connectionTimeZone=America/Mexico_City&allowPublicKeyRetrieval=true",
             host, port, name
         );
 

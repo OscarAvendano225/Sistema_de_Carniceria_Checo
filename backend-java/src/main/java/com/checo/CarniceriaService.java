@@ -3,6 +3,10 @@ package com.checo;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.sql.*;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDateTime;
+import static com.checo.ServidorCarniceria.*;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -127,7 +131,7 @@ public class CarniceriaService {
 
             List<Fila> avisos = new ArrayList<>();
             String sqlAv = "SELECT id, titulo, contenido, DATE_FORMAT(fecha_publicacion, '%Y-%m-%d') AS fp, activo " +
-                           "FROM AVISO WHERE negocio_id = 1 AND activo = TRUE ORDER BY id DESC";
+                           "FROM AVISO WHERE negocio_id = 1 AND activo = TRUE ORDER BY fecha_publicacion DESC, id DESC";
             try (Statement st = conn.createStatement(); ResultSet rs = st.executeQuery(sqlAv)) {
                 while (rs.next()) {
                     Fila a = new Fila();
@@ -204,9 +208,9 @@ public class CarniceriaService {
     }
 
     public Fila registrarVenta(int usuarioId, String vendedorNombre, Map<String, Object> payload) throws Exception {
-        String tipoVenta = Objects.toString(payload.get("tipo_venta"), "MOSTRADOR");
-        String metodoPago = Objects.toString(payload.get("metodo_pago"), "EFECTIVO");
-        List<?> items = (List<?>) payload.get("items");
+        String tipoVenta = opcion(payload, "tipo_venta", "MOSTRADOR", "DOMICILIO");
+        String metodoPago = opcion(payload, "metodo_pago", "EFECTIVO", "TRANSFERENCIA", "TARJETA");
+        List<Map<?, ?>> items = lineas(payload);
         Map<?, ?> clienteDatos = (Map<?, ?>) payload.get("cliente_datos");
 
         if (items == null || items.isEmpty()) {
@@ -218,17 +222,18 @@ public class CarniceriaService {
             conn = ConexionDB.obtenerConexion();
             conn.setAutoCommit(false);
 
+            consultarListaSQL(conn, "SELECT id FROM NEGOCIO WHERE id = 1 FOR UPDATE");
             Integer clienteId = null;
             Fila clienteResumen = null;
-            if (clienteDatos != null && (clienteDatos.get("nombre") != null || clienteDatos.get("telefono") != null)) {
+            if (clienteDatos != null) {
                 String nombreCli = Objects.toString(clienteDatos.get("nombre"), "").trim();
                 String telCli = Objects.toString(clienteDatos.get("telefono"), "").trim();
                 String dirCli = Objects.toString(clienteDatos.get("direccion"), "").trim();
 
-                if (!nombreCli.isEmpty() || !telCli.isEmpty()) {
+                if (!nombreCli.isEmpty() || !telCli.isEmpty() || !dirCli.isEmpty()) {
                     String sqlCli = "INSERT INTO CLIENTE (nombre, telefono, direccion) VALUES (?, ?, ?)";
                     try (PreparedStatement psCli = conn.prepareStatement(sqlCli, Statement.RETURN_GENERATED_KEYS)) {
-                        psCli.setString(1, nombreCli.isEmpty() ? "Cliente Mostrador" : nombreCli);
+                        psCli.setString(1, nombreCli.isEmpty() ? "Cliente" : nombreCli);
                         psCli.setString(2, telCli);
                         psCli.setString(3, dirCli);
                         psCli.executeUpdate();
@@ -238,22 +243,20 @@ public class CarniceriaService {
                     }
                     clienteResumen = new Fila()
                         .con("id", clienteId)
-                        .con("nombre", nombreCli)
+                        .con("nombre", nombreCli.isEmpty() ? "Cliente" : nombreCli)
                         .con("telefono", telCli)
                         .con("direccion", dirCli);
                 }
             }
 
-            double totalVenta = 0.0;
+            BigDecimal totalVenta = BigDecimal.ZERO;
             List<Fila> detalleCalculado = new ArrayList<>();
 
             String sqlCheck = "SELECT nombre, unidad_medida, precio_actual, stock_actual FROM PRODUCTO WHERE id = ? AND activo = TRUE FOR UPDATE";
             String sqlDescStock = "UPDATE PRODUCTO SET stock_actual = stock_actual - ? WHERE id = ?";
 
-            for (Object objItem : items) {
-                Map<?, ?> item = (Map<?, ?>) objItem;
-                int prodId = ((Number) item.get("producto_id")).intValue();
-                double cantidad = ((Number) item.get("cantidad")).doubleValue();
+            for (Map<?, ?> item : items) {
+                int prodId = id(item, "producto_id");
 
                 try (PreparedStatement psCheck = conn.prepareStatement(sqlCheck)) {
                     psCheck.setInt(1, prodId);
@@ -263,18 +266,19 @@ public class CarniceriaService {
                         }
                         String nombreProd = rs.getString("nombre");
                         String unidad = rs.getString("unidad_medida");
-                        double precio = rs.getDouble("precio_actual");
-                        double stock = rs.getDouble("stock_actual");
+                        BigDecimal precio = rs.getBigDecimal("precio_actual");
+                        BigDecimal stock = rs.getBigDecimal("stock_actual");
+                        BigDecimal cantidad = cantidad(item, unidad);
 
-                        if (cantidad <= 0 || cantidad > stock) {
+                        if (cantidad.compareTo(stock) > 0) {
                             throw new IllegalArgumentException("Stock insuficiente para " + nombreProd + " (Disponible: " + stock + ")");
                         }
 
-                        double subtotal = Math.round(cantidad * precio * 100.0) / 100.0;
-                        totalVenta = Math.round((totalVenta + subtotal) * 100.0) / 100.0;
+                        BigDecimal subtotal = cantidad.multiply(precio).setScale(2, RoundingMode.HALF_UP);
+                        totalVenta = totalVenta.add(subtotal);
 
                         try (PreparedStatement psUpd = conn.prepareStatement(sqlDescStock)) {
-                            psUpd.setDouble(1, cantidad);
+                            psUpd.setBigDecimal(1, cantidad);
                             psUpd.setInt(2, prodId);
                             psUpd.executeUpdate();
                         }
@@ -292,12 +296,13 @@ public class CarniceriaService {
             }
 
             int siguienteId = 1;
-            try (Statement st = conn.createStatement(); ResultSet rs = st.executeQuery("SELECT IFNULL(MAX(venta_id), 0) + 1 FROM VENTA")) {
+            try (Statement st = conn.createStatement(); ResultSet rs = st.executeQuery("SELECT COALESCE(MAX(CAST(SUBSTRING(folio, 5) AS UNSIGNED)), 0) + 1 FROM VENTA WHERE folio LIKE 'CHK-%'")) {
                 if (rs.next()) siguienteId = rs.getInt(1);
             }
-            String folio = String.format("CHK-%04d", siguienteId);
+            String folio = String.format(Locale.ROOT, "CHK-%04d", siguienteId);
 
-            String sqlVenta = "INSERT INTO VENTA (folio, usuario_id, cliente_id, tipo_venta, metodo_pago, total) VALUES (?, ?, ?, ?, ?, ?)";
+            LocalDateTime ahora = LocalDateTime.now(ZONA).withNano(0);
+            String sqlVenta = "INSERT INTO VENTA (folio, usuario_id, cliente_id, tipo_venta, metodo_pago, total, fecha_hora) VALUES (?, ?, ?, ?, ?, ?, ?)";
             int ventaIdGenerado = 0;
             try (PreparedStatement psV = conn.prepareStatement(sqlVenta, Statement.RETURN_GENERATED_KEYS)) {
                 psV.setString(1, folio);
@@ -306,7 +311,8 @@ public class CarniceriaService {
                 else psV.setNull(3, Types.INTEGER);
                 psV.setString(4, tipoVenta);
                 psV.setString(5, metodoPago);
-                psV.setDouble(6, totalVenta);
+                psV.setBigDecimal(6, totalVenta);
+                psV.setObject(7, ahora);
                 psV.executeUpdate();
                 try (ResultSet gk = psV.getGeneratedKeys()) {
                     if (gk.next()) ventaIdGenerado = gk.getInt(1);
@@ -318,14 +324,15 @@ public class CarniceriaService {
                 for (Fila d : detalleCalculado) {
                     psDet.setInt(1, ventaIdGenerado);
                     psDet.setInt(2, ((Number) d.get("producto_id")).intValue());
-                    psDet.setDouble(3, ((Number) d.get("cantidad")).doubleValue());
-                    psDet.setDouble(4, ((Number) d.get("precio_unitario_aplicado")).doubleValue());
-                    psDet.setDouble(5, ((Number) d.get("subtotal")).doubleValue());
+                    psDet.setBigDecimal(3, (BigDecimal) d.get("cantidad"));
+                    psDet.setBigDecimal(4, (BigDecimal) d.get("precio_unitario_aplicado"));
+                    psDet.setBigDecimal(5, (BigDecimal) d.get("subtotal"));
                     psDet.addBatch();
                 }
                 psDet.executeBatch();
             }
 
+            Fila negocio = obtenerNegocio(conn);
             conn.commit();
 
             Fila ventaResp = new Fila();
@@ -333,16 +340,11 @@ public class CarniceriaService {
             ventaResp.put("folio", folio);
             ventaResp.put("vendedor_nombre", vendedorNombre);
             ventaResp.put("cliente", clienteResumen);
-            ventaResp.put("fecha_hora", java.time.LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss")));
+            ventaResp.put("fecha_hora", ahora.format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss")));
             ventaResp.put("tipo_venta", tipoVenta);
             ventaResp.put("metodo_pago", metodoPago);
             ventaResp.put("total", totalVenta);
             ventaResp.put("detalle", detalleCalculado);
-
-            Fila negocio = new Fila()
-                .con("id", 1)
-                .con("nombre", "Carnicería Checo")
-                .con("telefono", "2291234567");
 
             return new Fila()
                 .con("negocio", negocio)
@@ -385,9 +387,9 @@ public class CarniceriaService {
     }
 
     public void registrarEntradaInventario(int usuarioId, Map<String, Object> payload) throws Exception {
-        int proveedorId = Integer.parseInt(payload.get("proveedor_id").toString());
-        String obs = Objects.toString(payload.get("observaciones"), "");
-        List<?> items = (List<?>) payload.get("items");
+        int proveedorId = id(payload, "proveedor_id");
+        String obs = texto(payload, "observaciones", 255, false);
+        List<Map<?, ?>> items = lineas(payload);
 
         if (items == null || items.isEmpty()) {
             throw new IllegalArgumentException("Agrega al menos un producto a la entrada.");
@@ -399,11 +401,12 @@ public class CarniceriaService {
             conn.setAutoCommit(false);
 
             int entradaId = 0;
-            String sqlEnt = "INSERT INTO ENTRADA_INVENTARIO (proveedor_id, usuario_id, observaciones) VALUES (?, ?, ?)";
+            String sqlEnt = "INSERT INTO ENTRADA_INVENTARIO (proveedor_id, usuario_id, observaciones, fecha) VALUES (?, ?, ?, ?)";
             try (PreparedStatement ps = conn.prepareStatement(sqlEnt, Statement.RETURN_GENERATED_KEYS)) {
                 ps.setInt(1, proveedorId);
                 ps.setInt(2, usuarioId);
                 ps.setString(3, obs);
+                ps.setObject(4, LocalDateTime.now(ZONA));
                 ps.executeUpdate();
                 try (ResultSet gk = ps.getGeneratedKeys()) {
                     if (gk.next()) entradaId = gk.getInt(1);
@@ -413,21 +416,21 @@ public class CarniceriaService {
             String sqlDet = "INSERT INTO DETALLE_ENTRADA (entrada_id, producto_id, cantidad, costo_unitario) VALUES (?, ?, ?, ?)";
             String sqlSumar = "UPDATE PRODUCTO SET stock_actual = stock_actual + ? WHERE id = ?";
 
-            for (Object objItem : items) {
-                Map<?, ?> item = (Map<?, ?>) objItem;
-                int prodId = ((Number) item.get("producto_id")).intValue();
-                double cant = ((Number) item.get("cantidad")).doubleValue();
-                double costo = ((Number) item.get("costo_unitario")).doubleValue();
+            for (Map<?, ?> item : items) {
+                int prodId = id(item, "producto_id");
+                var producto = bloquearProducto(conn, prodId);
+                BigDecimal cant = cantidad(item, (String) producto.get("unidad_medida"));
+                BigDecimal costo = decimal(item, "costo_unitario", 2, false);
 
                 try (PreparedStatement psD = conn.prepareStatement(sqlDet);
                      PreparedStatement psS = conn.prepareStatement(sqlSumar)) {
                     psD.setInt(1, entradaId);
                     psD.setInt(2, prodId);
-                    psD.setDouble(3, cant);
-                    psD.setDouble(4, costo);
+                    psD.setBigDecimal(3, cant);
+                    psD.setBigDecimal(4, costo);
                     psD.executeUpdate();
 
-                    psS.setDouble(1, cant);
+                    psS.setBigDecimal(1, cant);
                     psS.setInt(2, prodId);
                     psS.executeUpdate();
                 }
@@ -442,6 +445,123 @@ public class CarniceriaService {
                 conn.setAutoCommit(true);
                 conn.close();
             }
+        }
+    }
+    public Fila obtenerNegocio(Connection conn) throws SQLException {
+        return consultarListaSQL(conn, "SELECT id, nombre, telefono, zona_horaria FROM NEGOCIO WHERE id = 1").get(0);
+    }
+
+    public void registrarMerma(int usuarioId, Map<String, Object> datos) throws SQLException {
+        int productoId = id(datos, "producto_id");
+        String motivo = texto(datos, "motivo", 200, true);
+        try (Connection conn = ConexionDB.obtenerConexion()) {
+            conn.setAutoCommit(false);
+            try {
+                Fila producto = bloquearProducto(conn, productoId);
+                BigDecimal cantidad = cantidad(datos, (String) producto.get("unidad_medida"));
+                if (cantidad.compareTo((BigDecimal) producto.get("stock_actual")) > 0) {
+                    throw new IllegalArgumentException("Stock insuficiente para registrar merma.");
+                }
+                ejecutar(conn, "UPDATE PRODUCTO SET stock_actual = stock_actual - ? WHERE id = ?", cantidad, productoId);
+                ejecutar(conn, "INSERT INTO MERMA (producto_id, usuario_id, cantidad, motivo, fecha) VALUES (?, ?, ?, ?, ?)",
+                    productoId, usuarioId, cantidad, motivo, LocalDate.now(ZONA));
+                conn.commit();
+            } catch (SQLException | RuntimeException e) {
+                conn.rollback();
+                throw e;
+            }
+        }
+    }
+
+    public void guardarProducto(Map<String, Object> datos) throws SQLException {
+        String nombre = texto(datos, "nombre", 120, true);
+        String categoria = opcion(datos, "categoria", "CARNICERIA", "ABARROTES");
+        String unidad = opcion(datos, "unidad_medida", "KG", "PIEZA");
+        int escala = unidad.equals("KG") ? 3 : 0;
+        BigDecimal precio = decimal(datos, "precio_actual", 2, false);
+        BigDecimal stock = decimal(datos, "stock_actual", escala, false);
+        BigDecimal minimo = decimal(datos, "stock_minimo", escala, false);
+        if (!(datos.get("activo") instanceof Boolean activo)) throw new IllegalArgumentException("Estado inválido.");
+        try (Connection conn = ConexionDB.obtenerConexion()) {
+            if (datos.get("id") == null) {
+                ejecutar(conn, """
+                    INSERT INTO PRODUCTO (negocio_id, nombre, categoria, unidad_medida, precio_actual, stock_actual, stock_minimo, activo)
+                    VALUES (1, ?, ?, ?, ?, ?, ?, ?)
+                    """, nombre, categoria, unidad, precio, stock, minimo, activo);
+                return;
+            }
+            int productoId = id(datos, "id");
+            conn.setAutoCommit(false);
+            try {
+                var actuales = consultarListaSQL(conn, "SELECT stock_actual FROM PRODUCTO WHERE id = ? FOR UPDATE", productoId);
+                if (actuales.isEmpty()) throw new IllegalArgumentException("Producto no encontrado.");
+                if (datos.get("stock_original") != null) {
+                    var original = decimal(datos, "stock_original", 3, false);
+                    var actual = (BigDecimal) actuales.get(0).get("stock_actual");
+                    if (actual.compareTo(original) != 0) {
+                        throw new IllegalArgumentException("El inventario cambió. Recarga el producto y vuelve a editarlo.");
+                    }
+                }
+                ejecutar(conn, """
+                    UPDATE PRODUCTO SET nombre=?, categoria=?, unidad_medida=?, precio_actual=?, stock_actual=?, stock_minimo=?, activo=?
+                    WHERE id=?
+                    """, nombre, categoria, unidad, precio, stock, minimo, activo, productoId);
+                conn.commit();
+            } catch (SQLException | RuntimeException e) {
+                conn.rollback();
+                throw e;
+            }
+        }
+    }
+
+    private static List<Map<?, ?>> lineas(Map<String, Object> datos) {
+        if (!(datos.get("items") instanceof List<?> items) || items.isEmpty()) {
+            throw new IllegalArgumentException("Agrega al menos un producto.");
+        }
+        List<Map<?, ?>> lineas = new ArrayList<>();
+        Set<Integer> productos = new HashSet<>();
+        for (Object item : items) {
+            if (!(item instanceof Map<?, ?> linea) || !productos.add(id(linea, "producto_id"))) {
+                throw new IllegalArgumentException("Cada producto debe aparecer una sola vez.");
+            }
+            lineas.add(linea);
+        }
+        lineas.sort(Comparator.comparingInt(d -> id(d, "producto_id")));
+        return lineas;
+    }
+
+    private static String opcion(Map<?, ?> datos, String campo, String... permitidos) {
+        String valor = Objects.toString(datos.get(campo), "");
+        if (!Arrays.asList(permitidos).contains(valor)) throw new IllegalArgumentException("Opción inválida para " + campo + ".");
+        return valor;
+    }
+
+    private static BigDecimal decimal(Map<?, ?> datos, String campo, int escala, boolean positivo) {
+        try {
+            BigDecimal valor = new BigDecimal(Objects.toString(datos.get(campo), "")).setScale(escala, RoundingMode.UNNECESSARY);
+            if (valor.signum() < 0 || (positivo && valor.signum() == 0)) throw new NumberFormatException();
+            return valor;
+        } catch (ArithmeticException | NumberFormatException e) {
+            throw new IllegalArgumentException("Cantidad o importe inválido en " + campo + ".");
+        }
+    }
+
+    private static Fila bloquearProducto(Connection conn, int id) throws SQLException {
+        var productos = consultarListaSQL(conn, """
+            SELECT id, nombre, unidad_medida, stock_actual FROM PRODUCTO WHERE id = ? AND activo = TRUE FOR UPDATE
+            """, id);
+        if (productos.isEmpty()) throw new IllegalArgumentException("Producto no disponible.");
+        return productos.get(0);
+    }
+
+    private static BigDecimal cantidad(Map<?, ?> linea, String unidad) {
+        return decimal(linea, "cantidad", "PIEZA".equals(unidad) ? 0 : 3, true);
+    }
+
+    private static void ejecutar(Connection conn, String sql, Object... argumentos) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            parametros(ps, argumentos);
+            ps.executeUpdate();
         }
     }
 }
